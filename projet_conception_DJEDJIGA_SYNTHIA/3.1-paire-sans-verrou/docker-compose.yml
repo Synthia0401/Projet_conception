@@ -1,0 +1,90 @@
+# Lancement : docker compose up --build
+# Changer de partie : modifier PHILO_MODE (et SUPERVISOR_MODE) ci-dessous.
+x-philo: &philo
+  build: { context: ., args: { MODULE: philosopher-service } }
+  image: philo/philosopher-service
+  depends_on: [monitor]
+
+services:
+  monitor:
+    build: { context: ., args: { MODULE: monitor-service } }
+    image: philo/monitor-service
+    ports: ["8080:8080"]
+
+  supervisor:
+    build: { context: ., args: { MODULE: supervisor-service } }
+    image: philo/supervisor-service
+    ports: ["8081:8081"]
+    environment:
+      SUPERVISOR_MODE: NAIVE
+      PHILO_COUNT: 5
+
+  philo-0:
+    <<: *philo
+    ports: ["8090:8090"]
+    environment:
+      PHILO_ID: 0
+      PHILO_COUNT: 5
+      PHILO_MODE: SUPERVISOR_PAIR
+      MONITOR_URL: http://monitor:8080
+      SUPERVISOR_URL: http://supervisor:8081
+      PHILO_PEERS: http://philo-0:8090,http://philo-1:8090,http://philo-2:8090,http://philo-3:8090,http://philo-4:8090
+      ZK_CONNECT: zookeeper:2181
+
+  philo-1:
+    <<: *philo
+    ports: ["8091:8090"]
+    environment:
+      PHILO_ID: 1
+      PHILO_COUNT: 5
+      PHILO_MODE: SUPERVISOR_PAIR
+      MONITOR_URL: http://monitor:8080
+      SUPERVISOR_URL: http://supervisor:8081
+      PHILO_PEERS: http://philo-0:8090,http://philo-1:8090,http://philo-2:8090,http://philo-3:8090,http://philo-4:8090
+      ZK_CONNECT: zookeeper:2181
+
+  philo-2:
+    <<: *philo
+    ports: ["8092:8090"]
+    environment:
+      PHILO_ID: 2
+      PHILO_COUNT: 5
+      PHILO_MODE: SUPERVISOR_PAIR
+      MONITOR_URL: http://monitor:8080
+      SUPERVISOR_URL: http://supervisor:8081
+      PHILO_PEERS: http://philo-0:8090,http://philo-1:8090,http://philo-2:8090,http://philo-3:8090,http://philo-4:8090
+      ZK_CONNECT: zookeeper:2181
+
+  philo-3:
+    <<: *philo
+    ports: ["8093:8090"]
+    environment:
+      PHILO_ID: 3
+      PHILO_COUNT: 5
+      PHILO_MODE: SUPERVISOR_PAIR
+      MONITOR_URL: http://monitor:8080
+      SUPERVISOR_URL: http://supervisor:8081
+      PHILO_PEERS: http://philo-0:8090,http://philo-1:8090,http://philo-2:8090,http://philo-3:8090,http://philo-4:8090
+      ZK_CONNECT: zookeeper:2181
+
+  philo-4:
+    <<: *philo
+    ports: ["8094:8090"]
+    environment:
+      PHILO_ID: 4
+      PHILO_COUNT: 5
+      PHILO_MODE: SUPERVISOR_PAIR
+      MONITOR_URL: http://monitor:8080
+      SUPERVISOR_URL: http://supervisor:8081
+      PHILO_PEERS: http://philo-0:8090,http://philo-1:8090,http://philo-2:8090,http://philo-3:8090,http://philo-4:8090
+      ZK_CONNECT: zookeeper:2181
+
+  # Partie 3.4
+  # zookeeper:
+  #   image: zookeeper:3.9
+  #   ports: ["2181:2181"]
+
+  # Partie 6 (Kafka en mode KRaft, sans ZooKeeper)
+  # kafka:
+  #   image: apache/kafka:3.9.0
+  #   ports: ["9092:9092"]

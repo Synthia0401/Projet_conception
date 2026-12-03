@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>fr.cytech.philosophes</groupId>
+        <artifactId>philosophes-parent</artifactId>
+        <version>0.0.1-SNAPSHOT</version>
+    </parent>
+
+    <!--
+      Partie 3.4 : un serveur ZooKeeper embarqué (Curator TestingServer) pour lancer la démo sur un PC
+      sans Docker ni installation de ZooKeeper. Pour un vrai déploiement : image Docker zookeeper (compose / k8s).
+    -->
+    <artifactId>zookeeper-server</artifactId>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.apache.curator</groupId>
+            <artifactId>curator-test</artifactId>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+                <configuration>
+                    <mainClass>fr.cytech.philosophes.zookeeper.EmbeddedZooKeeper</mainClass>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>

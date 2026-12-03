@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Moniteur - Dîner des philosophes</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 2rem; color: #222; }
+    h1 { margin-bottom: .2rem; }
+    .sub { color: #666; margin-top: 0; }
+    .cards { display: flex; gap: 1rem; flex-wrap: wrap; margin-bottom: 1.5rem; }
+    .card { width: 120px; padding: 1rem; border-radius: 10px; text-align: center; color: #fff; transition: background .3s; }
+    .card .id { font-size: 1.6rem; font-weight: bold; }
+    .card .st { margin-top: .3rem; font-size: .9rem; letter-spacing: .05em; }
+    .HUNGRY { background: #e67e22; }
+    .EATING { background: #27ae60; }
+    .DONE   { background: #3498db; }   /* DONE = a fini de manger, repense */
+    .UNKNOWN { background: #999; }
+    .stats { margin-bottom: 1.5rem; color: #444; }
+    table { border-collapse: collapse; }
+    td, th { border: 1px solid #ddd; padding: .3rem .7rem; }
+    th { background: #f4f4f4; }
+    td.ev { font-weight: 600; }
+    td.ev.HUNGRY { color: #e67e22; background: none; }
+    td.ev.EATING { color: #27ae60; background: none; }
+    td.ev.DONE   { color: #3498db; background: none; }
+    .controls { margin-bottom: .8rem; }
+    .alert { padding: .6rem 1rem; border-radius: 6px; margin-bottom: .5rem; }
+    .alert.ok { background: #e8f6ee; color: #1e7a46; }
+    .alert.bad { background: #fdecea; color: #a8261b; font-weight: 600; }
+    #log { font-family: monospace; font-size: .85rem; color: #a8261b; }
+  </style>
+</head>
+<body>
+  <h1>Dîner des philosophes</h1>
+  <p class="sub">Rafraîchi toutes les secondes</p>
+
+  <h2>État courant</h2>
+  <div id="cards" class="cards"></div>
+  <div id="stats" class="stats"></div>
+
+  <h2>Contrôles (parties 2 et +)</h2>
+  <div class="controls">
+    <label><input type="checkbox" id="checks"> Activer (détecte deux philosophes qui mangent avec la même fourchette, et l'interblocage)</label>
+  </div>
+  <div id="alerts"></div>
+  <div id="exact" class="stats"></div>
+
+  <h2>Historique (ordre de Lamport)</h2>
+  <div class="controls">
+    <label>Afficher les <select id="limit">
+      <option value="30">30</option><option value="100">100</option><option value="0">tous</option>
+    </select> derniers événements</label>
+    <button id="clear">Vider l'historique</button>
+  </div>
+  <table>
+    <thead><tr><th>Horloge</th><th>Philosophe</th><th>Événement</th><th>Heure physique</th></tr></thead>
+    <tbody id="history"></tbody>
+  </table>
+
+  <script>
+    const limitSel = document.getElementById('limit');
+    const checksBox = document.getElementById('checks');
+    let lastCount = -1, lastChange = Date.now();
+    const seenViolations = new Set();
+
+    /**
+     * Partie 2 : détection (approximative, vue du moniteur) des deux failles visibles de l'extérieur.
+     *  - deux voisins EATING en même temps => ils partagent une fourchette => exclusion mutuelle violée ;
+     *  - tous HUNGRY et plus aucun événement depuis 3 s => interblocage probable.
+     * Approximatif car le moniteur reçoit les événements avec du retard réseau.
+     */
+    function checkFailures(states, history, latest) {
+      const box = document.getElementById('alerts');
+      if (!checksBox.checked) { box.innerHTML = ''; return; }
+      const ids = Object.keys(states).map(Number).sort((a, b) => a - b);
+      const n = ids.length;
+      const msgs = [];
+
+      // Fourchettes de chaque philosophe qui mange : celles annoncées dans l'événement,
+      // sinon la règle des voisins (F_i et F_i+1).
+      const holder = {};
+      for (const i of ids) {
+        if (states[i] !== 'EATING') continue;
+        const ev = latest[i];
+        const forks = (ev && ev.forks && ev.forks.length) ? ev.forks : [i, (i + 1) % n];
+        for (const f of forks) {
+          if (holder[f] !== undefined) {
+            msgs.push(`<div class="alert bad">Exclusion mutuelle violée : P${holder[f]} et P${i} mangent avec F${f}</div>`);
+            seenViolations.add(`P${holder[f]}/P${i} (F${f}) à ${new Date().toLocaleTimeString()}`);
+          } else holder[f] = i;
+        }
+      }
+
+      if (history.length !== lastCount) { lastCount = history.length; lastChange = Date.now(); }
+      const idle = (Date.now() - lastChange) / 1000;
+      if (n > 0 && ids.every(i => states[i] === 'HUNGRY') && idle > 3) {
+        msgs.push(`<div class="alert bad">Interblocage probable : tous HUNGRY, aucun événement depuis ${idle.toFixed(0)} s</div>`);
+      }
+
+      if (msgs.length === 0) msgs.push('<div class="alert ok">Aucune anomalie détectée en ce moment</div>');
+      box.innerHTML = msgs.join('') +
+        (seenViolations.size ? `<div id="log">Violations vues : ${[...seenViolations].slice(-10).join(' · ')}</div>` : '');
+    }
+
+    async function refresh() {
+      try {
+        const [states, history, latest] = await Promise.all([
+          fetch('/api/states').then(r => r.json()),
+          fetch('/api/history').then(r => r.json()),
+          fetch('/api/latest').then(r => r.json())
+        ]);
+
+        // --- cartes d'état ---
+        const ids = Object.keys(states).sort((a, b) => a - b);
+        document.getElementById('cards').innerHTML = ids.map(id => {
+          const st = states[id] || 'UNKNOWN';
+          const label = st === 'DONE' ? 'THINKING' : st;
+          return `<div class="card ${st}"><div class="id">P${id}</div><div class="st">${label}</div></div>`;
+        }).join('');
+
+        // --- petites stats : nb de repas par philosophe + nb mangeant en même temps ---
+        const meals = {};
+        history.forEach(e => { if (e.type === 'EATING') meals[e.philosopherId] = (meals[e.philosopherId] || 0) + 1; });
+        const eatingNow = ids.filter(id => states[id] === 'EATING').length;
+        document.getElementById('stats').innerHTML =
+          `<b>${eatingNow}</b> philosophe(s) mangent en ce moment — ` +
+          `repas : ` + ids.map(id => `P${id}=${meals[id] || 0}`).join(', ') +
+          ` — total : ${history.length} événements`;
+
+        checkFailures(states, history, latest);
+
+        // Analyse exacte des traces (chevauchements de repas sur une même fourchette)
+        if (checksBox.checked) {
+          const [viol, st] = await Promise.all([
+            fetch('/api/violations').then(r => r.json()),
+            fetch('/api/stats').then(r => r.json())
+          ]);
+          const v = viol.length === 0
+            ? '<span style="color:#1e7a46"><b>0 violation</b> sur l\'ensemble de la trace</span>'
+            : `<span style="color:#a8261b"><b>${viol.length} violation(s)</b></span> — ex : ` +
+              viol.slice(-3).map(x => `F${x.fork} : P${x.philosopherA} & P${x.philosopherB} (${x.overlapMs} ms)`).join(', ');
+          document.getElementById('exact').innerHTML = 'Analyse des traces : ' + v + '<br>Attente moyenne / max : ' +
+            st.map(x => `P${x.philosopherId} ${x.avgWaitMs}/${x.maxWaitMs} ms`).join(' · ');
+        } else document.getElementById('exact').innerHTML = '';
+
+        // --- historique : les plus récents en haut ---
+        const limit = Number(limitSel.value);
+        const rows = history.slice().reverse();
+        const shown = limit > 0 ? rows.slice(0, limit) : rows;
+        document.getElementById('history').innerHTML = shown.map(e =>
+          `<tr><td>${e.logicalTimestamp}</td><td>P${e.philosopherId}</td>` +
+          `<td class="ev ${e.type}">${e.type}</td><td>${e.physicalTime}</td></tr>`
+        ).join('');
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    document.getElementById('clear').onclick = async () => {
+      await fetch('/api/events', { method: 'DELETE' });
+      seenViolations.clear();
+      refresh();
+    };
+    limitSel.onchange = refresh;
+    refresh();
+    setInterval(refresh, 1000);
+  </script>
+</body>
+</html>
